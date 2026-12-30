@@ -1,0 +1,59 @@
+name: Auto Click Streamlit
+
+on:
+  schedule:
+    - cron: '0 */12 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auto-click-streamlit
+  cancel-in-progress: false
+
+jobs:
+  clicker:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          token: ${{ github.token }}
+          persist-credentials: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install selenium webdriver-manager
+
+      - name: Run auto click script
+        run: python auto_click.py
+
+      - name: Commit log file to repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if [ ! -f click_log.txt ]; then
+            echo "初始化日志文件于 $(date +'%Y-%m-%d %H:%M:%S')" > click_log.txt
+          fi
+          git add click_log.txt
+          if git diff --cached --quiet; then
+            echo "无变化，无需提交"
+            exit 0
+          fi
+          git commit -m "更新日志: $(date +'%Y-%m-%d %H:%M:%S')"
+          for attempt in 1 2 3; do
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            echo "推送失败，拉取最新 main 后重试 (${attempt}/3)"
+            git pull --rebase origin main
+          done
+          git push origin HEAD:main
